@@ -80,7 +80,8 @@ test("the queries count UTC days, with the pageview filter beside the bot check"
     expect(sql).toContain("toStartOfDay(toTimeZone(now(), 'UTC')) AS today_utc");
     expect(sql).toContain("(toDayOfWeek(toTimeZone(min(timestamp), 'UTC')) + 1) % 7 AS day");
     expect(sql).toMatch(/WHERE event = '\$pageview'\n(.*\n){2}\s+AND NOT \(coalesce\(properties\.\$virt_is_bot, false\)/);
-    expect(sql).toContain("AND properties.$timezone = 'Asia/Shanghai'))\n  GROUP BY person_id");
+    expect(sql).toContain("AND properties.$timezone = 'Asia/Shanghai')\n      OR (properties.$os = 'Linux'");
+    expect(sql).toContain("AND properties.$viewport_width = 945 AND properties.$viewport_height = 939))\n  GROUP BY person_id");
   }
   expect(LIVE_QUERY).toContain("AND timestamp >= week_start\n    AND timestamp <= now()");
   expect(LAST_WEEK_QUERY).toContain("week_start - toIntervalDay(7) AS last_week_start\nSELECT");
