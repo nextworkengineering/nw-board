@@ -140,8 +140,9 @@ export const wauPayload = (reading: Reading<Wau> | undefined) =>
  * day (the first read of a day, so Saturday's moves on with the week), and a read whose
  * two rows count different weeks is dropped. The target tile is read hourly and the
  * activation tile every 15 minutes, both from PostHog's cache (`force_cache`), and each
- * keeps its last good value through a failed read; with no target or activation read
- * yet there is no reading. One `blocking` recompute of those two tiles an hour keeps
+ * keeps its last good value through a failed read. A tile with no value yet whose
+ * cache comes back empty is recomputed (`blocking`) on the spot; with no target or
+ * activation read yet there is no reading. One `blocking` recompute of those two tiles an hour keeps
  * that cache warm (a failed one is tried again after 5 minutes), never more than one
  * at a time.
  *
@@ -217,10 +218,16 @@ export function wauReader({
     return async () => {
       // abs: a clock stepped back reads again rather than waiting to catch up.
       if (Math.abs(now() - readAt) < everyMs) return value;
-      try {
-        const payload = await tiles([id], "force_cache");
+      const read = async (refresh: string, waitMs?: number) => {
+        const payload = await tiles([id], refresh, waitMs);
         const list = Array.isArray(payload) ? payload : payload?.results;
-        const raw = list?.find?.((item: any) => item?.id === id)?.insight?.result?.[0]?.[0];
+        return list?.find?.((item: any) => item?.id === id)?.insight?.result?.[0]?.[0];
+      };
+      try {
+        let raw = await read("force_cache");
+        // A cold cache with no last good value would blank the panel until the warm
+        // lands (seen after a restart), so recompute this tile and wait for it.
+        if (raw == null && value === undefined) raw = await read("blocking", 5 * 60_000);
         const parsed = typeof raw === "string" ? Number(raw.replace(/%$/, "")) : raw;
         if (typeof parsed !== "number" || !Number.isFinite(parsed))
           throw new Error(`PostHog tile ${id} is not numeric`);
