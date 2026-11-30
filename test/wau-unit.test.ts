@@ -106,6 +106,8 @@ function stubPostHog() {
     live: [1000, 1001, 1002, 1003, 1004, 900, 0, 5910, THIS_WEEK] as unknown[],
     lastWeek: [900, 901, 902, 903, 904, 1000, 1000, 6510, THIS_WEEK] as unknown[],
     warmStatus: 200,
+    /** Tiles whose cache is empty: `force_cache` answers them with a null result. */
+    cold: new Set<number>(),
     asked: [] as string[],
   };
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -117,10 +119,14 @@ function stubPostHog() {
     }
     const refresh = url.searchParams.get("refresh")!;
     ph.asked.push(refresh);
-    if (refresh === "blocking") return Response.json({ results: [] }, { status: ph.warmStatus });
     const ids = url.searchParams.get("tile_ids")!.split(",").map(Number);
-    const value = (id: number) => (id === 7119740 ? 24400 : "4.5%");
-    return Response.json({ results: ids.map((id) => ({ id, insight: { result: [[value(id)]] } })) });
+    if (refresh === "blocking") {
+      // warmStatus is the hourly warm's (both tiles); a single tile's recompute works.
+      if (ids.length > 1 && ph.warmStatus !== 200) return Response.json({ results: [] }, { status: ph.warmStatus });
+      ids.forEach((id) => ph.cold.delete(id));
+    }
+    const value = (id: number) => (ph.cold.has(id) ? null : [[id === 7119740 ? 24400 : "4.5%"]]);
+    return Response.json({ results: ids.map((id) => ({ id, insight: { result: value(id) } })) });
   });
   return ph;
 }
@@ -168,4 +174,15 @@ test("a failed warm retries before the hour", async () => {
   expect(asked(ph, "blocking")).toBe(2);
   await readAt(65);
   expect(asked(ph, "blocking")).toBe(3);
+});
+
+test("a cold tile cache with nothing kept is recomputed rather than leaving no reading", async () => {
+  const ph = stubPostHog();
+  ph.cold.add(10992630);
+  ph.warmStatus = 504; // the warm that would have filled the cache fails
+  const read = wauReader({ token: "t", now: () => thursdayAt(10), onTargetHit: () => {} });
+
+  expect((await read()).activationPercent).toBe(4.5);
+  // The failed warm, plus the cold tile's own recompute.
+  expect(asked(ph, "blocking")).toBe(2);
 });

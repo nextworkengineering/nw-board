@@ -313,6 +313,8 @@ export async function startServer(port: number, options: Options = {}) {
       const response = await fetch(newsFeedUrl, {
         headers: {
           accept: "application/rss+xml, application/atom+xml, application/xml, text/xml",
+          // Some feed hosts refuse requests without a User-Agent.
+          "user-agent": "NextWorkBoard/1.0",
         },
         signal: AbortSignal.timeout(options.newsTimeoutMs ?? 5_000),
       });
