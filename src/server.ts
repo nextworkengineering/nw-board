@@ -475,12 +475,11 @@ export async function startServer(port: number, options: Options = {}) {
   //               turns true once that is over ten minutes old (reads failing, or held by a 429).
   //               GET /status.json serves the same body.
   //   wau:        {"type":"wau","wau":<WUU>} where <WUU> = {"fetchedAt":<ISO>,
-  //               "currentWau":<n>,"targetWau":<n>,"targetPercent":<n>,
-  //               "activationPercent":<n>,"daily":[{"day":1..7,"label":"Saturday"…"Friday",
+  //               "currentWau":<n>,"daily":[{"day":1..7,"label":"Saturday"…"Friday",
   //               "current":<n>,"previous":<n>}, ...7, Saturday first],"today":0..6,
-  //               "onTarget":"on"|"behind"|"far-behind","stale":true|false} — PostHog read
-  //               once a minute on US Central days, pushed only when a number, today,
-  //               onTarget or "stale" changes; fetchedAt as for status, stale after thirty minutes.
+  //               "stale":true|false} — PostHog read once a minute on UTC days, pushed
+  //               only when a number, today or "stale" changes; fetchedAt as for status,
+  //               stale after thirty minutes.
   //               current/previous are each day's new WUU this week / last week; today
   //               indexes daily. GET /wau.json serves the same body (503 without a
   //               PostHog credential, 502 before the first reading).

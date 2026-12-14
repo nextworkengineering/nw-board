@@ -116,6 +116,15 @@ its values, and add it to `THEMES` in `public/themes/index.js`. Custom fonts go 
 `preload` list so they load before the board draws. `npm test` fails on a Theme
 missing a palette key or a field the client reads, or one left out of `THEMES`.
 
+## Learner Love
+
+The tile beside CURRENT WAU rotates through quotes from learners, one every 20
+seconds, read from `public/learner-love.json`. Each entry is
+`{"quote": "...", "name": "...", "source": "LinkedIn"}`. Quotes are copied word
+for word from the screenshots in the team's #nextwork-love channel, and stay
+under 140 characters so they fit the tile at a size the room can read. To add or
+swap quotes, edit the file and deploy; `npm test` checks the shape and length.
+
 ## Admin Console
 
 A page for changing the board without SSH, at `https://<tailnet-host>:8443` from

@@ -808,7 +808,8 @@ function renderStatus(data) {
 }
 
 // --------------------------------------------------------------------------------
-// Weekly Active User Growth: four dashboard KPIs and new WAU per day for this week vs last week.
+// Weekly Active User Growth: this week's WAU, a rotating Learner Love quote, and new WAU
+// per day for this week vs last week.
 // --------------------------------------------------------------------------------
 
 const wauHeader = T.decorations.headers?.wau;
@@ -822,69 +823,125 @@ if (wauHeader) {
 }
 wauPanel.addChild(wauStatus);
 
-/** `hot` (neobrutal only) fills the box with the theme's highlight. */
-function wauCard(x, y, title, hot) {
+/** A boxed tile on the WAU panel; `hot` (neobrutal only) fills it with the theme's highlight. */
+function wauBox(x, y, width, height, hot) {
   const stats = T.decorations.stats;
-  const card = new Container();
-  card.position.set(x, y);
-  card.addChild(
+  const box = new Container();
+  box.position.set(x, y);
+  box.addChild(
     stats
-      ? slab(new Graphics(), 0, 0, 430, 62, 8, hot ? stats.hot : stats.fill, stats.outline, 0)
+      ? slab(new Graphics(), 0, 0, width, height, 8, hot ? stats.hot : stats.fill, stats.outline, 0)
       : new Graphics()
-          .roundRect(0, 0, 430, 72, 7)
+          .roundRect(0, 0, width, height, 7)
           .fill({ color: C.panelDeep, alpha: 0.72 })
           .stroke({ width: 2, color: C.panelEdge }),
   );
-  // Neobrutal's caption reads in ink on the highlight.
-  const caption = label(title, 18, stats && hot ? C.ink : C.dim, face("ui", 18, 0.04));
-  caption.position.set(14, 8);
-  const value = label("—", stats ? 34 : 36, C.ink);
-  value.position.set(14, 29);
-  if (stats) {
-    // Neobrutal sets the caption and value on one line, the value flush right.
-    caption.anchor.set(0, 0.5);
-    caption.position.set(20, 31);
-    value.anchor.set(1, 0.5);
-    value.position.set(410, 31);
-  }
-  card.addChild(caption, value);
-  wauPanel.addChild(card);
-  return value;
+  wauPanel.addChild(box);
+  return box;
 }
 
-// Neobrutal's boxes sit inside Paper's 16/22 body padding, a 14px gutter apart.
-const [cardX, cardY] = T.decorations.stats ? [[27, 471], [77, 153]] : [[20, 464], [68, 150]];
-const wauValues = {
-  currentWau: wauCard(cardX[0], cardY[0], "CURRENT WAU"),
-  targetWau: wauCard(cardX[1], cardY[0], "WEEKLY TARGET"),
-  targetPercent: wauCard(cardX[0], cardY[1], "TARGET REACHED", true),
-  activationPercent: wauCard(cardX[1], cardY[1], "ACTIVATION RATE"),
+// The tiles fill the band under the header, left of the chart: Neobrutal's inside
+// Paper's 16/22 body padding with a 14px gutter, the rest 20px in with 20px gutters.
+const TILES = T.decorations.stats
+  ? { x: 27, y: 77, height: 138, right: 1159, gap: 14, inset: 20 }
+  : { x: 20, y: 68, height: 154, right: 1138, gap: 20, inset: 14 };
+const WAU_TILE_W = 300;
+const tileCaption = (text, ink = C.dim) => {
+  const caption = label(text, 18, ink, face("ui", 18, 0.04));
+  caption.position.set(TILES.inset, T.decorations.stats ? 18 : 8);
+  return caption;
 };
 
-// On Target: a status light between the cards and the chart, boxed like a card.
-const onTargetTile = new Container();
-const onTargetLight = new Graphics();
-const onTargetCaption = label("ON TARGET", 18, C.dim, face("ui", 18, 0.04));
-// The only centred caption on the panel: it heads the light below it.
-onTargetCaption.anchor.set(0.5, 0);
-onTargetCaption.position.set(112, 8);
-if (T.decorations.stats) {
-  onTargetTile.position.set(935, 77);
-  onTargetTile.addChild(slab(new Graphics(), 0, 0, 224, 138, 8, T.decorations.stats.fill, T.decorations.stats.outline, 0));
-  onTargetCaption.anchor.set(0.5);
-  onTargetCaption.position.set(112, 27);
-} else {
-  onTargetTile.position.set(914, 68);
-  onTargetTile.addChild(
-    new Graphics()
-      .roundRect(0, 0, 224, 154, 7)
-      .fill({ color: C.panelDeep, alpha: 0.72 })
-      .stroke({ width: 2, color: C.panelEdge }),
-  );
+// Current WAU: the panel's one number, big, in its own tile.
+const wauTile = wauBox(TILES.x, TILES.y, WAU_TILE_W, TILES.height);
+const currentWauValue = label("—", 64, C.ink);
+currentWauValue.anchor.set(0, 1);
+currentWauValue.position.set(TILES.inset, TILES.height - (T.decorations.stats ? 18 : 14));
+wauTile.addChild(tileCaption("CURRENT WAU"), currentWauValue);
+
+// Learner Love: one learner's words about NextWork at a time, from
+// public/learner-love.json, rotating every LOVE_HOLD_MS with a short crossfade.
+const LOVE_X = TILES.x + WAU_TILE_W + TILES.gap;
+const LOVE_W = TILES.right - LOVE_X;
+const LOVE_HOLD_MS = 20_000;
+const LOVE_FADE_MS = 400;
+const loveHot = Boolean(T.decorations.stats);
+// Neobrutal's highlight is canary, so its name goes in ink there.
+const loveAccent = loveHot ? C.ink : C.amber;
+const loveTile = wauBox(LOVE_X, TILES.y, LOVE_W, TILES.height, loveHot);
+const loveBody = new Container();
+const loveQuote = label("", 30, C.ink, { wordWrap: true, wordWrapWidth: LOVE_W - TILES.inset * 2, lineHeight: 36 });
+const LOVE_TOP = T.decorations.stats ? 44 : 34;
+loveQuote.position.set(TILES.inset, LOVE_TOP);
+const loveName = label("", 18, loveAccent, face("ui", 18, 0.04));
+loveName.anchor.set(0, 1);
+loveName.position.set(TILES.inset, TILES.height - (T.decorations.stats ? 16 : 10));
+loveBody.addChild(loveQuote, loveName);
+loveTile.addChild(tileCaption("LEARNER LOVE", loveHot ? C.ink : C.dim), loveBody);
+// The room between the caption and the name; a long quote steps its type down to fit.
+const LOVE_ROOM = loveName.y - 30 - LOVE_TOP;
+
+let loves = [];
+let loveIndex = -1;
+let loveShownAt = 0;
+
+/**
+ * Draws one quote at the largest size (36px down to 20px) whose lines fit the tile,
+ * centred between the caption and the name.
+ */
+function showLove(love) {
+  loveQuote.text = `“${love.quote}”`;
+  for (let size = 36; size >= 20; size -= 2) {
+    loveQuote.style.fontSize = size;
+    loveQuote.style.lineHeight = Math.round(size * 1.2);
+    if (T.type.tracking) loveQuote.style.letterSpacing = T.type.tracking(size);
+    if (loveQuote.height <= LOVE_ROOM) break;
+  }
+  loveQuote.y = LOVE_TOP + Math.max(0, Math.round((LOVE_ROOM - loveQuote.height) / 2));
+  loveName.text = `${love.name} · ${love.source}`.toUpperCase();
 }
-onTargetTile.addChild(onTargetCaption, onTargetLight);
-wauPanel.addChild(onTargetTile);
-const ON_TARGET = { on: C.green, behind: C.amber, "far-behind": C.red };
+
+/** Valid entries only: a quote, a name and a source, all non-empty strings. */
+const validLoves = (data) =>
+  (Array.isArray(data) ? data : []).filter(
+    (love) => ["quote", "name", "source"].every((key) => typeof love?.[key] === "string" && love[key].trim()),
+  );
+
+async function loadLoves() {
+  try {
+    const response = await fetch("/learner-love.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(`learner love returned ${response.status}`);
+    const next = validLoves(await response.json());
+    if (!next.length) throw new Error("learner love has no quotes");
+    // A fresh order each load, so a restart doesn't always open on the same quote.
+    for (let i = next.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [next[i], next[j]] = [next[j], next[i]];
+    }
+    loves = next;
+    loveIndex = 0;
+    loveShownAt = performance.now() - LOVE_FADE_MS;
+    showLove(loves[0]);
+  } catch (error) {
+    console.warn(error);
+    // The tile keeps its caption; another attempt in a minute.
+    setTimeout(() => void loadLoves(), 60_000);
+  }
+}
+
+// Fade in, hold, fade out, next: the only motion on the tile, and the quote never moves.
+app.ticker.add(() => {
+  if (loves.length < 2) return;
+  const shown = performance.now() - loveShownAt;
+  if (shown >= LOVE_HOLD_MS + 2 * LOVE_FADE_MS) {
+    loveIndex = (loveIndex + 1) % loves.length;
+    showLove(loves[loveIndex]);
+    loveShownAt = performance.now();
+    loveBody.alpha = 0;
+    return;
+  }
+  loveBody.alpha = Math.min(1, shown / LOVE_FADE_MS, (LOVE_HOLD_MS + 2 * LOVE_FADE_MS - shown) / LOVE_FADE_MS);
+});
 
 const chart = T.decorations.chart;
 const wauChart = new Container();
@@ -906,7 +963,7 @@ if (chart) {
   currentLegend.position.set(plot.width + 2 - currentLegend.width, 0);
   previousLegend.position.set(currentLegend.x - 46 - previousLegend.width, 0);
 } else {
-  // Flush right too, so the daily target's entry fits between them and the title.
+  // Flush right, like Paper's.
   currentLegend.x = plot.x + plot.width - currentLegend.width;
   previousLegend.x = currentLegend.x - 24 - previousLegend.width;
 }
@@ -942,13 +999,6 @@ const barValues = [0, 1].map(() =>
     return value;
   }),
 );
-// The daily target's legend entry, left of LAST WEEK: a dashed key, then its number.
-const targetLegend = label("", 18, C.green, chartType && { lineHeight: 22 });
-targetLegend.anchor.set(1, 0);
-targetLegend.position.set(previousLegend.x - (chart ? 46 : 24), previousLegend.y);
-wauChart.addChild(targetLegend);
-const targetKey = new Graphics();
-wauChart.addChild(targetKey);
 const compact = (n) =>
   new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
     .format(n)
@@ -962,9 +1012,7 @@ wauPanel.addChild(wauUnavailable);
 function validWau(data) {
   if (data == null) return null;
   if (
-    ![data.currentWau, data.targetWau, data.targetPercent, data.activationPercent].every(
-      Number.isFinite,
-    ) ||
+    !Number.isFinite(data.currentWau) ||
     !Array.isArray(data.daily) ||
     data.daily.length !== 7 ||
     !data.daily.every((point) => Number.isFinite(point?.current) && Number.isFinite(point?.previous))
@@ -982,8 +1030,7 @@ function renderWau(data) {
   const stale = !socketOpen || snapshot?.stale === true;
   wauUnavailable.visible = !snapshot;
   wauChart.visible = Boolean(snapshot);
-  onTargetTile.visible = Boolean(snapshot);
-  for (const value of Object.values(wauValues)) value.text = "—";
+  currentWauValue.text = "—";
   if (!snapshot) {
     wauStatus.text = "UNAVAILABLE // RETRYING";
     wauStatus.style.fill = C.red;
@@ -991,31 +1038,13 @@ function renderWau(data) {
   }
 
   const whole = new Intl.NumberFormat().format;
-  wauValues.currentWau.text = whole(snapshot.currentWau);
-  wauValues.targetWau.text = whole(snapshot.targetWau);
-  wauValues.targetPercent.text = `${snapshot.targetPercent}%`;
-  wauValues.activationPercent.text = `${snapshot.activationPercent}%`;
+  currentWauValue.text = whole(snapshot.currentWau);
   const updated = new Date(snapshot.fetchedAt)
     .toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })
     .toUpperCase();
   wauStatus.text = stale ? `STALE // ${updated} // RETRYING` : `UPDATED ${updated}`;
   wauStatus.style.fill = stale ? C.red : (wauHeader?.ink ?? C.green);
-  // Old cached payloads carry no onTarget: an empty tile, not a guess. Stale dims it,
-  // like the Status lights: a light is a claim about now.
-  const light = ON_TARGET[snapshot.onTarget] && (stale ? C.dim : ON_TARGET[snapshot.onTarget]);
-  onTargetLight.clear();
-  if (light && T.decorations.stats)
-    onTargetLight.circle(112, 80, 32).fill(light).stroke({ width: T.decorations.stats.outline, color: C.ink, alignment: 1 });
-  else if (light) onTargetLight.circle(112, 94, 36).fill(light);
-
-  // What a day has to add for the week to reach its target at a flat pace. The scale
-  // includes it, so the line stays on the chart on a slow week.
-  const dailyTarget = snapshot.targetWau > 0 ? snapshot.targetWau / 7 : 0;
-  const max = Math.max(
-    1,
-    dailyTarget,
-    ...snapshot.daily.flatMap((point) => [point.current, point.previous]),
-  );
+  const max = Math.max(1, ...snapshot.daily.flatMap((point) => [point.current, point.previous]));
   const groupWidth = plot.width / 7;
   const barWidth = chart ? 30 : 38;
   const x = (index) => plot.x + groupWidth * (index + 0.5);
@@ -1041,24 +1070,6 @@ function renderWau(data) {
       value.style.fill = chart?.valueInk ?? color;
       value.position.set(x(index) + offset + barWidth / 2, plot.y + plot.height + 4);
     });
-  }
-  // The daily target as a dotted line over the bars (8px dashes, 6px gaps), keyed in
-  // the legend with its number. No target, no line and no legend entry.
-  targetLegend.visible = dailyTarget > 0;
-  targetKey.clear();
-  if (dailyTarget > 0) {
-    const targetY = y(dailyTarget);
-    for (let at = plot.x; at < plot.x + plot.width; at += 14)
-      chartLines.moveTo(at, targetY).lineTo(Math.min(at + 8, plot.x + plot.width), targetY);
-    chartLines.stroke({ width: 3, color: C.green });
-    const perDay = compact(Math.round(dailyTarget)).toUpperCase();
-    targetLegend.text = `DAILY TARGET ${perDay}`;
-    // Too wide for a theme's type to clear the title (key included): just the number.
-    if (targetLegend.x - targetLegend.width - 38 < chartTitle.width + 12) targetLegend.text = `TARGET ${perDay}`;
-    const keyRight = targetLegend.x - targetLegend.width - 8;
-    for (let at = keyRight - 22; at < keyRight; at += 9)
-      targetKey.moveTo(at, targetLegend.y + 11).lineTo(Math.min(at + 5, keyRight), targetLegend.y + 11);
-    targetKey.stroke({ width: 3, color: C.green });
   }
   // Under each day so far, a green tick if it beat the same day last week (today's
   // is the Target Hit), else a grey cross. Old cached payloads carry no today: no marks.
@@ -2333,6 +2344,7 @@ renderStatus(null);
 renderHeadlines([]);
 void loadHeadlines();
 setInterval(() => void loadHeadlines(), NEWS_REFRESH_MS);
+void loadLoves();
 
 // The Target Hit that switched this page into the Arcade Theme plays now.
 stage.playHeld();
@@ -2356,6 +2368,7 @@ stage.playHeld();
 //     / arcade.setStatus(null) — Status panel lights, (data, true) for stale
 //   (with the socket down both panels draw stale whatever you pass)
 //   arcade.setHeadlines(["A very important AI headline"]) — bottom news ticker
+//   arcade.showLove({quote:"…", name:"…", source:"LinkedIn"}) — one Learner Love quote now
 //   ?theme=arcade — load in a theme from public/themes (arcade is the pre-reskin
 //     look a Target Hit puts on until midnight); the server's snapshot `theme`
 //     field reloads the page into whichever theme it names
@@ -2369,11 +2382,7 @@ const sample = (type) => ({
 const sampleWau = {
   fetchedAt: new Date().toISOString(),
   currentWau: 5906,
-  targetWau: 17518,
-  targetPercent: 33.7,
-  activationPercent: 4.5,
   today: 2, // Monday, still short of last Monday: ticks for Sat and Sun, a cross for Mon
-  onTarget: "behind",
   daily: [2869, 1679, 1503, 0, 0, 0, 0].map((current, index) => ({
     day: index + 1,
     label: ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"][index],
@@ -2409,6 +2418,7 @@ window.arcade = {
   setWau: (data = sampleWau, stale = false) => renderWau(data && { ...data, stale }),
   setStatus: (data, stale = false) => renderStatus(data && { ...data, stale }),
   setHeadlines: renderHeadlines,
+  showLove,
   event: handleMessage,
   demo() {
     // Every animation and sound in order, then back to the real board state:
