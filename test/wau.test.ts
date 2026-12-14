@@ -48,7 +48,7 @@ type Asked = { method?: string; url: URL; authorization?: string; body?: any };
 
 /**
  * A stub PostHog: the two HogQL queries answer from `live` / `lastWeek` (8 counts each),
- * then `week_start`, the week PostHog's now() is in; the tiles from `target` / `activation`. Change a field and the next read sees it.
+ * then `week_start`, the week PostHog's now() is in. Change a field and the next read sees it.
  * `status` answers every call with that status instead (and `retryAfter` with it).
  */
 async function posthog() {
@@ -56,8 +56,6 @@ async function posthog() {
     live: thursdayWeek(900) as unknown[],
     lastWeek: counts(LAST_WEEK),
     week_start: WEEK_OF_13_AUGUST as unknown,
-    target: 24400 as unknown,
-    activation: "4.5%" as unknown,
     status: 200,
     retryAfter: undefined as string | undefined,
     asked: [] as Asked[],
@@ -77,13 +75,8 @@ async function posthog() {
       return void res.writeHead(state.status).end();
     }
     res.setHeader("content-type", "application/json");
-    if (url.pathname === "/api/projects/196853/query/") {
-      const row = asked.body.name === "board-wuu-live" ? state.live : state.lastWeek;
-      return void res.end(JSON.stringify({ columns: [], results: [[...row, state.week_start]] }));
-    }
-    const ids = url.searchParams.get("tile_ids")!.split(",").map(Number);
-    const value = (id: number) => (id === 7119740 ? state.target : state.activation);
-    res.end(JSON.stringify({ results: ids.map((id) => ({ id, insight: { result: [[value(id)]] } })) }));
+    const row = asked.body.name === "board-wuu-live" ? state.live : state.lastWeek;
+    res.end(JSON.stringify({ columns: [], results: [[...row, state.week_start]] }));
   });
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
   upstreams.push(server);
@@ -125,8 +118,8 @@ const hits = (messages: any[]) => messages.filter((m) => m.type === "wau-target-
 test("the WUU route serves the cached reading, from narrow UTC-day HogQL", async () => {
   const ph = await posthog();
   await boot(ph, () => thursdayAt(10), 60_000);
-  // The boot read: both queries, both tiles from cache, and the hourly recompute.
-  await until(() => ph.asked.length === 5, "the boot read");
+  // The boot read: both queries, and nothing else.
+  await until(() => ph.asked.length === 2, "the boot read");
 
   const response = await fetch(`http://127.0.0.1:${running!.port}/wau.json`);
   expect(response.status).toBe(200);
@@ -135,10 +128,6 @@ test("the WUU route serves the cached reading, from narrow UTC-day HogQL", async
   expect(await response.json()).toEqual({
     fetchedAt: new Date(thursdayAt(10)).toISOString(),
     currentWau: live[7],
-    targetWau: 24400,
-    // round(5910 * 100 / 24400, 1), as tile 7122309 computes it.
-    targetPercent: 24.2,
-    activationPercent: 4.5,
     daily: DAYS.map((label, day) => ({
       day: day + 1,
       label,
@@ -146,30 +135,21 @@ test("the WUU route serves the cached reading, from narrow UTC-day HogQL", async
       previous: LAST_WEEK[day],
     })),
     today: 5,
-    // Thursday 10:00 Central is 15:00 UTC, 5 + 15/24 days in: 5910 against 24400 × 5.625 / 7 ≈ 19607.
-    onTarget: "far-behind",
     stale: false,
   });
   // Served from the reading: no request reached PostHog.
   await wauJson();
-  expect(ph.asked).toHaveLength(5);
+  expect(ph.asked).toHaveLength(2);
 
   for (const asked of ph.asked) expect(asked.authorization).toBe("Bearer test-posthog-token");
-  const posts = ph.asked.filter((asked) => asked.method === "POST");
+  const posts = ph.asked;
+  expect(posts.every((asked) => asked.method === "POST")).toBe(true);
   expect(posts.map((asked) => asked.body.name).sort()).toEqual(["board-wuu-last-week", "board-wuu-live"]);
   for (const { url, body } of posts) {
     expect(url.pathname).toBe("/api/projects/196853/query/");
     expect(body).toMatchObject({ query: { kind: "HogQLQuery" }, refresh: "force_blocking" });
     expect(body.query.query).toContain("toStartOfDay(toTimeZone(now(), 'UTC'))");
     expect(body.query.query).toContain("WHERE event = '$pageview'");
-  }
-  const tiles = ph.asked
-    .filter((asked) => asked.method === "GET")
-    .map(({ url }) => `${url.searchParams.get("tile_ids")} ${url.searchParams.get("refresh")}`);
-  expect(tiles.sort()).toEqual(["10992630 force_cache", "7119740 force_cache", "7119740,10992630 blocking"]);
-  for (const asked of ph.asked.filter((asked) => asked.method === "GET")) {
-    expect(asked.url.pathname).toBe("/api/projects/196853/dashboards/1468050/run_insights/");
-    expect(asked.url.searchParams.get("output_format")).toBe("json");
   }
 });
 
@@ -325,19 +305,6 @@ test("wau is pushed over the websocket", async () => {
   expect(pushes()).toHaveLength(1);
 });
 
-test("a failed target or activation read keeps the last good value", async () => {
-  let clock = thursdayAt(10);
-  const ph = await posthog();
-  await boot(ph, () => clock);
-  const { ws, messages } = await connectedDisplay(running!.port);
-  ph.target = "n/a";
-  ph.activation = null;
-  clock += 60 * 60 * 1000; // both tiles due again
-  await step(ph, messages, thursdayWeek(950));
-  ws.close();
-  expect(messages.at(-1).wau).toMatchObject({ targetWau: 24400, activationPercent: 4.5 });
-});
-
 test("the WUU route is unavailable without a PostHog credential", async () => {
   delete process.env.POSTHOG_PERSONAL_API_KEY;
   running = await startServer(0, { configPath });
@@ -354,8 +321,6 @@ test.each([
   ["a query row that is not 8 counts", (ph: PostHog) => (ph.live = [1, 2, 3])],
   ["a non-numeric count", (ph: PostHog) => (ph.live = [...thursdayWeek(900).slice(0, 7), "n/a"])],
   ["a query row with no week", (ph: PostHog) => (ph.week_start = null)],
-  ["no target yet", (ph: PostHog) => (ph.target = null)],
-  ["no activation rate yet", (ph: PostHog) => (ph.activation = "n/a")],
   // PostHog's Friday already counting: its week or day is not the board's.
   ["new WUU on a day after today", (ph: PostHog) => (ph.live = thursdayWeek(900, { 6: 5 }))],
 ])("the WUU route is 502 until a reading lands: %s", async (_name, breakIt) => {
