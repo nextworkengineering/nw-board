@@ -808,87 +808,86 @@ function renderStatus(data) {
 }
 
 // --------------------------------------------------------------------------------
-// 2027 Focus: this week's WAU, a rotating Learner Love quote, and the team's two goals
-// for 2027.
+// 2027 Focus: the team's two goals for 2027, a rotating Learner Love quote, and this
+// week's WAU.
 // --------------------------------------------------------------------------------
 
 const wauHeader = T.decorations.headers?.wau;
 const wauPanel = panel(24, SHADOW ? 688 : 712, PANEL_W, 272, "2027 FOCUS", C.ink, wauHeader);
-const wauStatus = label("LOADING...", wauHeader ? 22 : 24, C.dim);
-wauStatus.anchor.set(1, 0);
-wauStatus.position.set(1852, 16);
-if (wauHeader) {
-  wauStatus.anchor.set(1, 0.5);
-  wauStatus.position.set(PANEL_W - 27, wauHeader.bar / 2);
-}
-wauPanel.addChild(wauStatus);
+const boxed = Boolean(T.decorations.stats);
 
-/** A boxed tile on the WAU panel; `hot` (neobrutal only) fills it with the theme's highlight. */
-function wauBox(x, y, width, height, hot) {
-  const stats = T.decorations.stats;
-  const box = new Container();
-  box.position.set(x, y);
-  box.addChild(
-    stats
-      ? slab(new Graphics(), 0, 0, width, height, 8, hot ? stats.hot : stats.fill, stats.outline, 0)
-      : new Graphics()
-          .roundRect(0, 0, width, height, 7)
-          .fill({ color: C.panelDeep, alpha: 0.72 })
-          .stroke({ width: 2, color: C.panelEdge }),
-  );
-  wauPanel.addChild(box);
-  return box;
+/**
+ * One column of the panel. Neobrutal boxes each in a slab (`hot` fills it with its
+ * highlight); the other themes leave them open, set apart by space alone.
+ */
+function wauColumn(x, width, hot) {
+  const column = new Container();
+  column.position.set(x, COLUMNS.y);
+  if (boxed)
+    column.addChild(
+      slab(new Graphics(), 0, 0, width, COLUMNS.height, 8, hot ? T.decorations.stats.hot : T.decorations.stats.fill, T.decorations.stats.outline, 0),
+    );
+  wauPanel.addChild(column);
+  return column;
 }
 
-// The tiles fill the band under the header: Neobrutal's inside
-// Paper's 16/22 body padding with a 14px gutter, the rest 20px in with 20px gutters.
-const TILES = T.decorations.stats
-  ? { x: 27, y: 77, height: 176, right: 1159, gap: 14, inset: 20 }
-  : { x: 20, y: 68, height: 184, right: 1138, gap: 20, inset: 14 };
-const WAU_TILE_W = 300;
+// Goals, Learner Love, then Current WAU, left to right, on one grid: every caption on
+// one line, every column's main text starting on the next, and the small lines under
+// them sharing a baseline. Neobrutal's sit inside Paper's 16/22 body padding.
+const COLUMNS = boxed
+  ? { x: 27, y: 77, height: 176, gap: 14, inset: 20, captionY: 18, bodyY: 52, footY: 158 }
+  : { x: 20, y: 72, height: 180, gap: 64, inset: 0, captionY: 0, bodyY: 36, footY: 176 };
+const GOALS_W = 660;
+const WAU_W = 300;
+const LOVE_W = PANEL_W - COLUMNS.x * 2 - GOALS_W - WAU_W - COLUMNS.gap * 2;
 const tileCaption = (text, ink = C.dim) => {
-  const caption = label(text, 18, ink, face("ui", 18, 0.04));
-  caption.position.set(TILES.inset, T.decorations.stats ? 18 : 8);
+  const caption = label(text, 20, ink, face("ui", 20, 0.04));
+  caption.position.set(COLUMNS.inset, COLUMNS.captionY);
   return caption;
 };
+const footLine = (fill) => {
+  const line = label("", 20, fill, face("ui", 20, 0.04));
+  line.anchor.set(0, 1);
+  line.position.set(COLUMNS.inset, COLUMNS.footY);
+  return line;
+};
 
-// Current WAU: the panel's one number, big, in its own tile.
-const wauTile = wauBox(TILES.x, TILES.y, WAU_TILE_W, TILES.height);
-const currentWauValue = label("—", 64, C.ink);
-currentWauValue.anchor.set(0, 1);
-currentWauValue.position.set(TILES.inset, TILES.height - (T.decorations.stats ? 18 : 14));
-wauTile.addChild(tileCaption("CURRENT WAU"), currentWauValue);
+// The two goals Amber set for 2027, one per line, both at the largest size the longer fits.
+const goalsColumn = wauColumn(COLUMNS.x, GOALS_W);
+goalsColumn.addChild(tileCaption("GOALS"));
+const goalTexts = ["Quality product", "Portfolios that change lives"].map((goal, index) => {
+  const text = label(goal, 48, C.ink);
+  text.position.set(COLUMNS.inset, COLUMNS.bodyY + index * 62);
+  goalsColumn.addChild(text);
+  return text;
+});
+for (let size = 48; size > 20 && goalTexts.some((text) => text.width > GOALS_W - COLUMNS.inset * 2); size -= 2)
+  for (const text of goalTexts) {
+    text.style.fontSize = size;
+    if (T.type.tracking) text.style.letterSpacing = T.type.tracking(size);
+  }
 
 // Learner Love: one learner's words about NextWork at a time, from
 // public/learner-love.json, rotating every LOVE_HOLD_MS with a short crossfade.
-const LOVE_X = TILES.x + WAU_TILE_W + TILES.gap;
-const LOVE_W = TILES.right - LOVE_X;
 const LOVE_HOLD_MS = 20_000;
 const LOVE_FADE_MS = 400;
-const loveHot = Boolean(T.decorations.stats);
 // Neobrutal's highlight is canary, so its name goes in ink there.
-const loveAccent = loveHot ? C.ink : C.amber;
-const loveTile = wauBox(LOVE_X, TILES.y, LOVE_W, TILES.height, loveHot);
+const loveAccent = boxed ? C.ink : C.amber;
+const loveTile = wauColumn(COLUMNS.x + GOALS_W + COLUMNS.gap, LOVE_W, true);
 const loveBody = new Container();
-const loveQuote = label("", 30, C.ink, { wordWrap: true, wordWrapWidth: LOVE_W - TILES.inset * 2, lineHeight: 36 });
-const LOVE_TOP = T.decorations.stats ? 44 : 34;
-loveQuote.position.set(TILES.inset, LOVE_TOP);
-const loveName = label("", 18, loveAccent, face("ui", 18, 0.04));
-loveName.anchor.set(0, 1);
-loveName.position.set(TILES.inset, TILES.height - (T.decorations.stats ? 16 : 10));
+const loveQuote = label("", 32, C.ink, { wordWrap: true, wordWrapWidth: LOVE_W - COLUMNS.inset * 2, lineHeight: 38 });
+loveQuote.position.set(COLUMNS.inset, COLUMNS.bodyY);
+const loveName = footLine(loveAccent);
 loveBody.addChild(loveQuote, loveName);
-loveTile.addChild(tileCaption("LEARNER LOVE", loveHot ? C.ink : C.dim), loveBody);
+loveTile.addChild(tileCaption("LEARNER LOVE", boxed ? C.ink : C.dim), loveBody);
 // The room between the caption and the name; a long quote steps its type down to fit.
-const LOVE_ROOM = loveName.y - 30 - LOVE_TOP;
+const LOVE_ROOM = COLUMNS.footY - 34 - COLUMNS.bodyY;
 
 let loves = [];
 let loveIndex = -1;
 let loveShownAt = 0;
 
-/**
- * Draws one quote at the largest size (36px down to 20px) whose lines fit the tile,
- * centred between the caption and the name.
- */
+/** Draws one quote at the largest size (36px down to 20px) whose lines fit above the name. */
 function showLove(love) {
   loveQuote.text = `“${love.quote}”`;
   for (let size = 36; size >= 20; size -= 2) {
@@ -897,7 +896,6 @@ function showLove(love) {
     if (T.type.tracking) loveQuote.style.letterSpacing = T.type.tracking(size);
     if (loveQuote.height <= LOVE_ROOM) break;
   }
-  loveQuote.y = LOVE_TOP + Math.max(0, Math.round((LOVE_ROOM - loveQuote.height) / 2));
   loveName.text = `${love.name} · ${love.source}`.toUpperCase();
 }
 
@@ -943,22 +941,20 @@ app.ticker.add(() => {
   loveBody.alpha = Math.min(1, shown / LOVE_FADE_MS, (LOVE_HOLD_MS + 2 * LOVE_FADE_MS - shown) / LOVE_FADE_MS);
 });
 
-// The two goals Amber set for 2027, right of Learner Love, filling the panel to its edge.
-const GOALS = ["Quality product", "Portfolios that change lives"];
-const GOALS_X = TILES.right + TILES.gap;
-const GOAL_W = (PANEL_W - TILES.x - GOALS_X - TILES.gap) / 2;
-GOALS.forEach((goal, index) => {
-  const tile = wauBox(GOALS_X + index * (GOAL_W + TILES.gap), TILES.y, GOAL_W, TILES.height);
-  const text = label(goal, 40, C.ink, { wordWrap: true, wordWrapWidth: GOAL_W - TILES.inset * 2, lineHeight: 48 });
-  for (let size = 40; size > 24 && text.height > TILES.height - 64; size -= 2) {
-    text.style.fontSize = size;
-    text.style.lineHeight = Math.round(size * 1.2);
-    if (T.type.tracking) text.style.letterSpacing = T.type.tracking(size);
+// Current WAU: the panel's one number, with when it was read under it.
+const wauTile = wauColumn(PANEL_W - COLUMNS.x - WAU_W, WAU_W);
+const currentWauValue = label("—", 72, C.ink);
+currentWauValue.position.set(COLUMNS.inset, COLUMNS.bodyY - 6);
+const wauStatus = footLine(C.dim);
+wauStatus.text = "LOADING...";
+const wauCaption = tileCaption("CURRENT WAU");
+wauTile.addChild(wauCaption, currentWauValue, wauStatus);
+// Open themes set the column flush right, so the number ends on the panel's edge.
+if (!boxed)
+  for (const text of [wauCaption, currentWauValue, wauStatus]) {
+    text.anchor.x = 1;
+    text.x = WAU_W;
   }
-  text.anchor.set(0, 1);
-  text.position.set(TILES.inset, TILES.height - (T.decorations.stats ? 18 : 14));
-  tile.addChild(tileCaption(`GOAL ${index + 1}`), text);
-});
 
 /** A pushed WAU payload the panel can draw, else null: drawn as unavailable. */
 function validWau(data) {
@@ -993,7 +989,7 @@ function renderWau(data) {
     .toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })
     .toUpperCase();
   wauStatus.text = stale ? `STALE // ${updated} // RETRYING` : `UPDATED ${updated}`;
-  wauStatus.style.fill = stale ? C.red : (wauHeader?.ink ?? C.green);
+  wauStatus.style.fill = stale ? C.red : boxed ? C.ink : C.green;
 }
 
 // --------------------------------------------------------------------------------
