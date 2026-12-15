@@ -39,9 +39,6 @@ export default {
     family: () => FONT_ARCADE,
     weight: "normal",
     tracking: () => 2,
-    // Untracked in the Arcade Theme too: tracked monospace runs "2.4k" wider than
-    // its 38px bar and into the neighbour's value.
-    valueTracking: 0,
     // Tracked monospace fits one character fewer before the Feed's time column.
     nameMax: 11,
   },
