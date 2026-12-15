@@ -808,12 +808,12 @@ function renderStatus(data) {
 }
 
 // --------------------------------------------------------------------------------
-// Weekly Active User Growth: this week's WAU, a rotating Learner Love quote, and new WAU
-// per day for this week vs last week.
+// 2027 Focus: this week's WAU, a rotating Learner Love quote, and the team's two goals
+// for 2027.
 // --------------------------------------------------------------------------------
 
 const wauHeader = T.decorations.headers?.wau;
-const wauPanel = panel(24, SHADOW ? 688 : 712, PANEL_W, 272, "WEEKLY ACTIVE USER GROWTH", C.ink, wauHeader);
+const wauPanel = panel(24, SHADOW ? 688 : 712, PANEL_W, 272, "2027 FOCUS", C.ink, wauHeader);
 const wauStatus = label("LOADING...", wauHeader ? 22 : 24, C.dim);
 wauStatus.anchor.set(1, 0);
 wauStatus.position.set(1852, 16);
@@ -840,11 +840,11 @@ function wauBox(x, y, width, height, hot) {
   return box;
 }
 
-// The tiles fill the band under the header, left of the chart: Neobrutal's inside
+// The tiles fill the band under the header: Neobrutal's inside
 // Paper's 16/22 body padding with a 14px gutter, the rest 20px in with 20px gutters.
 const TILES = T.decorations.stats
-  ? { x: 27, y: 77, height: 138, right: 1159, gap: 14, inset: 20 }
-  : { x: 20, y: 68, height: 154, right: 1138, gap: 20, inset: 14 };
+  ? { x: 27, y: 77, height: 176, right: 1159, gap: 14, inset: 20 }
+  : { x: 20, y: 68, height: 184, right: 1138, gap: 20, inset: 14 };
 const WAU_TILE_W = 300;
 const tileCaption = (text, ink = C.dim) => {
   const caption = label(text, 18, ink, face("ui", 18, 0.04));
@@ -943,70 +943,22 @@ app.ticker.add(() => {
   loveBody.alpha = Math.min(1, shown / LOVE_FADE_MS, (LOVE_HOLD_MS + 2 * LOVE_FADE_MS - shown) / LOVE_FADE_MS);
 });
 
-const chart = T.decorations.chart;
-const wauChart = new Container();
-wauChart.position.set(chart ? 1187 : 1158, chart ? 77 : 68);
-// Neobrutal: Paper's 650px plot, its baseline 112 down the chart.
-const plot = chart ? { x: 0, y: 30, width: 650, height: 82 } : { x: 8, y: 38, width: 672, height: 96 };
-wauPanel.addChild(wauChart);
-const chartType = face("ui", 18, 0.04, { lineHeight: 22 });
-const chartTitle = label("NEW WAU / DAY", chart ? 18 : 20, C.dim, chartType);
-wauChart.addChild(chartTitle);
-const currentLegend = label(chart ? "THIS WEEK" : "● THIS WEEK", 18, chart ? C.ink : C.amber, chartType && { lineHeight: 22 });
-currentLegend.position.set(500, 2);
-wauChart.addChild(currentLegend);
-const previousLegend = label(chart ? "LAST WEEK" : "● LAST WEEK", 18, chart ? C.ink : C.info, chartType && { lineHeight: 22 });
-previousLegend.position.set(338, 2);
-wauChart.addChild(previousLegend);
-if (chart) {
-  // Paper's order, flush with the chart's right edge: swatch, 8px, label, 22px gap.
-  currentLegend.position.set(plot.width + 2 - currentLegend.width, 0);
-  previousLegend.position.set(currentLegend.x - 46 - previousLegend.width, 0);
-} else {
-  // Flush right, like Paper's.
-  currentLegend.x = plot.x + plot.width - currentLegend.width;
-  previousLegend.x = currentLegend.x - 24 - previousLegend.width;
-}
-// Neobrutal's legend keys are outlined swatches: its canary text would vanish on white.
-if (chart)
-  for (const [legend, color] of [[previousLegend, C.info], [currentLegend, C.amber]])
-    wauChart.addChild(
-      new Graphics()
-        .rect(legend.x - 22.5, legend.y + 4.5, 13, 13)
-        .fill(color)
-        .stroke({ width: chart.outline, color: C.ink }),
-    );
-const chartLines = new Graphics();
-wauChart.addChild(chartLines);
-const dayLabels = Array.from({ length: 7 }, (_, index) => {
-  const day = label(`D${index + 1}`, 16, chart ? C.ink : C.dim);
-  day.anchor.set(0.5, 0);
-  wauChart.addChild(day);
-  return day;
+// The two goals Amber set for 2027, right of Learner Love, filling the panel to its edge.
+const GOALS = ["Quality product", "Portfolios that change lives"];
+const GOALS_X = TILES.right + TILES.gap;
+const GOAL_W = (PANEL_W - TILES.x - GOALS_X - TILES.gap) / 2;
+GOALS.forEach((goal, index) => {
+  const tile = wauBox(GOALS_X + index * (GOAL_W + TILES.gap), TILES.y, GOAL_W, TILES.height);
+  const text = label(goal, 40, C.ink, { wordWrap: true, wordWrapWidth: GOAL_W - TILES.inset * 2, lineHeight: 48 });
+  for (let size = 40; size > 24 && text.height > TILES.height - 64; size -= 2) {
+    text.style.fontSize = size;
+    text.style.lineHeight = Math.round(size * 1.2);
+    if (T.type.tracking) text.style.letterSpacing = T.type.tracking(size);
+  }
+  text.anchor.set(0, 1);
+  text.position.set(TILES.inset, TILES.height - (T.decorations.stats ? 18 : 14));
+  tile.addChild(tileCaption(`GOAL ${index + 1}`), text);
 });
-const barValues = [0, 1].map(() =>
-  Array.from({ length: 7 }, () => {
-    // A theme may override the value's tracking (see valueTracking in its file).
-    // Neobrutal's bars are 30px, so a tad smaller to keep a pair's values apart.
-    const value = label(
-      "",
-      chart ? 13 : 14,
-      C.dim,
-      T.type.valueTracking === undefined ? undefined : { letterSpacing: T.type.valueTracking },
-    );
-    value.anchor.set(0.5, 0);
-    wauChart.addChild(value);
-    return value;
-  }),
-);
-const compact = (n) =>
-  new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 })
-    .format(n)
-    .toLowerCase();
-const wauUnavailable = label("WAU DATA UNAVAILABLE — RETRYING", 24, C.dim);
-wauUnavailable.anchor.set(0.5);
-wauUnavailable.position.set(wauChart.x + plot.x + plot.width / 2, 154);
-wauPanel.addChild(wauUnavailable);
 
 /** A pushed WAU payload the panel can draw, else null: drawn as unavailable. */
 function validWau(data) {
@@ -1024,12 +976,10 @@ function validWau(data) {
 }
 
 let latestWau = null;
-/** Stale — the server's `stale`, or no socket to hear it from — keeps the numbers, flagged. */
+/** Stale — the server's `stale`, or no socket to hear it from — keeps the number, flagged. */
 function renderWau(data) {
   const snapshot = (latestWau = validWau(data));
   const stale = !socketOpen || snapshot?.stale === true;
-  wauUnavailable.visible = !snapshot;
-  wauChart.visible = Boolean(snapshot);
   currentWauValue.text = "—";
   if (!snapshot) {
     wauStatus.text = "UNAVAILABLE // RETRYING";
@@ -1044,60 +994,6 @@ function renderWau(data) {
     .toUpperCase();
   wauStatus.text = stale ? `STALE // ${updated} // RETRYING` : `UPDATED ${updated}`;
   wauStatus.style.fill = stale ? C.red : (wauHeader?.ink ?? C.green);
-  const max = Math.max(1, ...snapshot.daily.flatMap((point) => [point.current, point.previous]));
-  const groupWidth = plot.width / 7;
-  const barWidth = chart ? 30 : 38;
-  const x = (index) => plot.x + groupWidth * (index + 0.5);
-  const y = (value) => plot.y + plot.height - (value / max) * plot.height;
-  chartLines
-    .clear()
-    .moveTo(plot.x, plot.y + plot.height)
-    .lineTo(plot.x + plot.width, plot.y + plot.height)
-    .stroke({ width: chart?.baseline ?? 2, color: C.panelEdge })
-    .moveTo(plot.x, plot.y + plot.height / 2)
-    .lineTo(plot.x + plot.width, plot.y + plot.height / 2)
-    .stroke({ width: 1, color: C.panelEdge, alpha: 0.5 });
-  for (const [row, [key, color, offset]] of [
-    ["previous", C.info, -barWidth],
-    ["current", C.amber, 0],
-  ].entries()) {
-    snapshot.daily.forEach((point, index) => {
-      const top = y(point[key]);
-      chartLines.rect(x(index) + offset, top, barWidth, plot.y + plot.height - top).fill(color);
-      if (chart) chartLines.stroke({ width: chart.outline, color: C.ink });
-      const value = barValues[row][index];
-      value.text = compact(point[key]);
-      value.style.fill = chart?.valueInk ?? color;
-      value.position.set(x(index) + offset + barWidth / 2, plot.y + plot.height + 4);
-    });
-  }
-  // Under each day so far, a green tick if it beat the same day last week (today's
-  // is the Target Hit), else a grey cross. Old cached payloads carry no today: no marks.
-  const today = Number.isInteger(snapshot.today) && snapshot.today >= 0 && snapshot.today < 7
-    ? snapshot.today
-    : -1;
-  const markY = plot.y + plot.height + 50;
-  for (let index = 0; index <= today; index++) {
-    const { current, previous } = snapshot.daily[index];
-    const cx = x(index);
-    if (current > previous)
-      chartLines
-        .moveTo(cx - 7, markY)
-        .lineTo(cx - 2, markY + 5)
-        .lineTo(cx + 7, markY - 5)
-        .stroke({ width: 3, color: C.green });
-    else
-      chartLines
-        .moveTo(cx - 5, markY - 5)
-        .lineTo(cx + 5, markY + 5)
-        .moveTo(cx + 5, markY - 5)
-        .lineTo(cx - 5, markY + 5)
-        .stroke({ width: 3, color: C.dim });
-  }
-  dayLabels.forEach((day, index) => {
-    day.text = (snapshot.daily[index].label ?? `D${index + 1}`).slice(0, 3).toUpperCase();
-    day.position.set(x(index), plot.y + plot.height + 22);
-  });
 }
 
 // --------------------------------------------------------------------------------

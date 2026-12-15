@@ -52,7 +52,6 @@ export default {
     family: (fontSize) => (fontSize >= 34 ? FONT_DISPLAY : FONT_UI),
     weight: "700",
     tracking: (fontSize) => (fontSize >= 34 ? Math.round(fontSize * -0.01) : 0),
-    valueTracking: undefined,
     nameMax: 12,
     display: FONT_DISPLAY,
     ui: FONT_UI,
@@ -90,7 +89,6 @@ export default {
     // WUU stat boxes: white, TARGET REACHED canary.
     stats: { fill: KERNEL["white"], hot: KERNEL["accent-canary"], outline: 4 },
     // Outlined bars and swatches; canary values would vanish on white, so muted.
-    chart: { outline: 3, baseline: 4, valueInk: KERNEL["brand-600"] },
     // Takeovers and Day Chimes on a tilted white card instead of a dark band.
     card: { tilt: -2, outline: 8, shadow: 18 },
   },
